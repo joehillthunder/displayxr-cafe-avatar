@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ella · Coffee School 3D</title>
+<meta name="description" content="A life-size robot barista avatar in glasses-free 3D who teaches coffee: beans float in front of the glass, a bean roasts from green to French, an espresso pulls with crema, milk foams into microfoam and aroma steam drifts out toward you.">
+<style>
+  :root { --amber: #ffb04a; --pink: #ff6fae; --cream: #f5e6d3; --glass: rgba(18, 12, 9, .86); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0705; color: var(--cream); font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .hidden { display: none !important; }
+  button, select { font: 600 14px 'Segoe UI', sans-serif; color: var(--cream); background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.2);
+    padding: 7px 14px; border-radius: 22px; cursor: pointer; }
+  button:hover { background: rgba(255,176,74,.18); border-color: var(--amber); }
+  button.on { border-color: var(--amber); background: rgba(255,176,74,.16); }
+  body.nohud #top, body.nohud #bottom, body.nohud #readout, body.nohud #brand { display: none; }
+  body.kiosk #top { display: none; }
+
+  #brand { position: fixed; top: 12px; left: 16px; z-index: 11; font: italic 700 26px 'Segoe Script', 'Segoe UI', cursive; color: var(--pink); pointer-events: none; }
+  #brand small { font: 700 11px 'Segoe UI'; font-style: normal; letter-spacing: .2em; color: var(--cream); opacity: .75; margin-left: 8px; }
+  #brand #ltitle { display: block; font: 600 14px 'Segoe UI'; font-style: normal; color: var(--amber); letter-spacing: .02em; margin-top: 2px; }
+  #top { position: fixed; top: 12px; right: 12px; display: flex; gap: 6px; align-items: center; z-index: 11; }
+  #top button, #top select { padding: 5px 11px; font-size: 13px; }
+  #mode { font: 800 11px Consolas; padding: 2px 6px; border-radius: 6px; background: var(--amber); color: #241400; margin-left: 4px; }
+
+  #readout { position: fixed; right: 16px; top: 64px; align-items: flex-end; z-index: 10; display: flex; flex-direction: column; gap: 6px; transition: opacity .4s; }
+  #readout.off { opacity: 0; pointer-events: none; }
+  #readout div { background: var(--glass); border: 1px solid rgba(255,200,150,.16); border-left: 3px solid var(--amber); border-radius: 10px; padding: 6px 12px; min-width: 128px; }
+  #readout small { display: block; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; opacity: .6; }
+  #readout b { font: 700 22px 'Segoe UI'; } #readout i { font-style: normal; font-size: 13px; opacity: .7; margin-left: 3px; }
+
+  #bottom { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 10; width: min(900px, calc(100vw - 360px)); display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  #subtitle { background: rgba(14,9,7,.82); border: 1px solid rgba(255,111,174,.35); border-radius: 14px; padding: 9px 18px; font-size: 18px; line-height: 1.4; max-width: 860px; text-align: center; transition: opacity .5s; }
+  #subtitle b { color: var(--pink); font-style: italic; font-family: 'Segoe Script', cursive; margin-right: 8px; }
+  #subtitle.off { opacity: 0; }
+  #controls { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; transition: opacity .4s; }
+  #controls.off { opacity: 0; pointer-events: none; }
+  .ctl { background: rgba(255,176,74,.12); border-color: rgba(255,176,74,.5); }
+  label.roast { display: flex; align-items: center; gap: 10px; background: var(--glass); border: 1px solid rgba(255,176,74,.4); border-radius: 22px; padding: 6px 16px; font-weight: 600; }
+  label.roast span { font-size: 12px; opacity: .7; }
+  label.roast input { width: min(360px, 40vw); accent-color: var(--amber); }
+  #lessons { position: fixed; left: 12px; top: 50%; transform: translateY(-50%); z-index: 10; display: flex; flex-direction: column; gap: 6px; background: var(--glass); border: 1px solid rgba(255,200,150,.14); border-radius: 26px; padding: 6px; }
+  body.nohud #lessons { display: none; }
+  .lesson { display: flex; align-items: center; gap: 8px; border-radius: 20px; padding: 9px 14px; font-size: 15px; border-color: transparent; background: transparent; text-align: left; }
+  .lesson b { flex: 1; }
+  .lesson span { font-size: 20px; } .lesson kbd { font: 600 11px Consolas; opacity: .5; }
+  .lesson.on { background: linear-gradient(90deg, rgba(255,176,74,.3), rgba(255,111,174,.3)); border-color: var(--pink); }
+  .lesson.done b::after { content: ' ✓'; color: var(--amber); }
+
+  #toasts { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 12; display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none; }
+  .toast { background: rgba(14,9,7,.88); border-left: 3px solid var(--amber); padding: 7px 14px; border-radius: 6px; font-size: 14px; transition: opacity .5s, transform .5s; }
+  .toast.out { opacity: 0; transform: translateY(-8px); }
+
+  #intro { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, rgba(18,10,6,.4), rgba(11,7,5,.88)); cursor: pointer; }
+  #intro .card { max-width: 640px; background: rgba(22,14,10,.94); border: 1px solid rgba(255,200,150,.18); border-radius: 22px; padding: 28px 32px; cursor: default; }
+  #intro h1 { margin: 0; font: italic 700 48px 'Segoe Script', cursive; color: var(--pink); } #intro h1 small { font: 800 17px 'Segoe UI'; font-style: normal; color: var(--cream); letter-spacing: .14em; margin-left: 10px; }
+  #intro p { opacity: .9; line-height: 1.55; font-size: 15px; }
+  #intro ul { padding-left: 18px; line-height: 1.7; font-size: 14px; opacity: .9; }
+  #intro kbd { background: rgba(255,255,255,.14); border-radius: 4px; padding: 0 5px; font: 600 12px Consolas; }
+  #b-start { font-size: 17px; padding: 11px 30px; background: linear-gradient(90deg, var(--amber), var(--pink)); color: #2a0e06; border: 0; margin-top: 4px; }
+  #loading { position: fixed; bottom: 18px; right: 18px; z-index: 31; opacity: .8; font-size: 13px; }
+  @media (max-width: 900px) { .lesson b { display: none; } #bottom { width: calc(100vw - 90px); left: 78px; transform: none; } }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.161.0/examples/jsm/",
+    "@displayxr/inline3d": "https://cdn.jsdelivr.net/npm/@displayxr/inline3d@1.60.1/js/inline3d.js",
+    "@displayxr/inline3d/three": "https://cdn.jsdelivr.net/npm/@displayxr/inline3d@1.60.1/js/inline3d-three.js"
+  }
+}
+</script>
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<div id="brand">Ella<small>COFFEE SCHOOL</small><span id="ltitle"></span></div>
+<div id="top">
+  <button id="b-hi" title="W">👋 Say hi</button>
+  <button id="b-auto" title="A">🔁 Attract</button>
+  <button id="b-frame" title="Z: life size / fit">1:1 Life size</button>
+  <button id="b-voice" title="V">🔊</button>
+  <button id="b-hud" title="H">▭</button>
+  <select id="sel-quality" title="Graphics quality"><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select>
+  <button id="b-3d" title="2D/3D">2D/3D <span id="mode">…</span></button>
+</div>
+
+<div id="readout" class="off"></div>
+
+<div id="bottom">
+  <div id="subtitle" class="off"><b>Ella</b><span id="sub-text"></span></div>
+  <div id="controls" class="off"></div>
+</div>
+<div id="lessons"></div>
+<div id="toasts"></div>
+
+<div id="intro">
+  <div class="card">
+    <h1>Ella <small>COFFEE SCHOOL · 3D</small></h1>
+    <p>Meet Ella, a life-size robot barista standing right behind the glass. She looks you in the eye and
+      teaches coffee from seed to sip: beans float out in front of the screen, a bean roasts from green to
+      French, an espresso pours with crema, milk spins into microfoam and aroma steam drifts out toward you.</p>
+    <ul>
+      <li><b>Lessons</b>: Beans, Roast, Espresso, Milk foam, Aroma (keys <kbd>1</kbd>–<kbd>5</kbd>)</li>
+      <li><b>Tap a floating bean</b> for a coffee secret · <kbd>B</kbd> bean shower · <kbd>W</kbd> say hi</li>
+      <li><kbd>Z</kbd> life size / fit · <kbd>V</kbd> voice · <kbd>A</kbd> attract loop · <kbd>H</kbd> hide HUD · <kbd>Space</kbd> pause</li>
+    </ul>
+    <button id="b-start">Meet Ella</button>
+  </div>
+</div>
+<div id="loading">Loading…</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

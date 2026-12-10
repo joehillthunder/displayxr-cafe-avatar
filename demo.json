@@ -1,0 +1,8 @@
+{
+  "id": "cafe-avatar",
+  "title": "Ella · Coffee School 3D",
+  "wing": "training",
+  "blurb": "A life-size robot barista behind the glass who teaches coffee: beans float out in front of the screen, a bean roasts from green to French, an espresso pours with crema, milk spins into microfoam and aroma steam drifts out toward you.",
+  "status": "live",
+  "sdk": { "three": "0.161.0", "@displayxr/inline3d": "1.60.1" }
+}
