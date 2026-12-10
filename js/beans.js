@@ -117,6 +117,7 @@ export class BeanSwarm {
         p: new THREE.Vector3(R() - 0.5, 1.4 + R() * 0.2, 0.05), q: new THREE.Quaternion().random(), s, cur: 0,
         goal: new THREE.Vector3(), spin: new THREE.Vector3(R() - 0.5, R() - 0.5, R() - 0.5).normalize(), spinR: 0.2 + R() * 0.5,
         ph: R() * 6.28, a: R() * 6.28, rad: R(), hgt: R(), dep: R(), pop: 0, roastJ: (R() - 0.5) * 0.12, fall: R(),
+        o: new THREE.Vector3(), ov: new THREE.Vector3(), r: new THREE.Vector3(), hl: 0, // pushed offset + its velocity, rendered position, highlight
       });
       col.setScalar(0.85 + R() * 0.3);
       this.mesh.setColorAt(i, col);
@@ -126,6 +127,7 @@ export class BeanSwarm {
     this.lineN = 6;
     this.scale = 1; this.tscale = 1;
     this.t = 0;
+    this.hover = -1; this.hoverWas = -1;
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._s = new THREE.Vector3(); this._e = new THREE.Euler();
     scene.add(this.mesh);
   }
@@ -166,7 +168,28 @@ export class BeanSwarm {
   }
 
   /** Bean i's world position (for Ella's pointing and labels). */
-  pos(i) { return this.b[i].p; }
+  pos(i) { return this.b[i].r; }
+
+  /**
+   * A hand (or pointer) at world `p` moving at `v` pushes the beans it touches: they are shoved out of
+   * its way and carry some of its speed, then float back to their orbit on a soft spring.
+   */
+  push(p, v, r = 0.05) {
+    for (const b of this.b) {
+      const dx = b.r.x - p.x, dy = b.r.y - p.y, d = Math.hypot(dx, dy);
+      if (d >= r || d < 1e-4) continue;
+      const k = 1 - d / r, nx = dx / d, ny = dy / d;
+      b.o.x += nx * (r - d) * 0.6; b.o.y += ny * (r - d) * 0.6; // out of the hand
+      b.ov.x += nx * k * 0.7 + v.x * k * 0.35; b.ov.y += ny * k * 0.7 + v.y * k * 0.35; b.ov.z += k * 0.1;
+    }
+  }
+
+  /** The bean nearest `p` on screen (x, y) within `r`, or −1. */
+  nearest(p, r = 0.07) {
+    let best = -1, bd = r;
+    this.b.forEach((b, i) => { const d = Math.hypot(b.r.x - p.x, b.r.y - p.y); if (d < bd) { bd = d; best = i; } });
+    return best;
+  }
 
   pop(i) { const b = this.b[i]; if (b) { b.pop = 4; } }
 
@@ -193,13 +216,27 @@ export class BeanSwarm {
       // a shower bean jumping back to the top teleports instead of flying up through the others
       if (this.mode === 'shower' && b.p.y - g.y < -0.3) b.p.copy(g);
       b.p.lerp(g, k);
+      // pushed offset: a soft spring back to the orbit, gently damped, kept to a modest range
+      b.ov.addScaledVector(b.o, -7 * dt).multiplyScalar(Math.exp(-2.2 * dt));
+      b.o.addScaledVector(b.ov, dt);
+      if (b.o.lengthSq() > 0.0144) b.o.setLength(0.12);
+      b.r.copy(b.p).add(b.o);
+      b.hl += ((i === this.hover ? 1 : 0) - b.hl) * (1 - Math.exp(-10 * dt));
       this._q.setFromAxisAngle(b.spin, dt * (b.spinR + (b.pop > 0 ? 2.5 : 0)));
       b.q.premultiply(this._q);
-      const s = this.size * b.s * this.scale * (1 + (b.pop > 0 ? 0.6 * Math.sin(clamp(b.pop / 4, 0, 1) * Math.PI) : 0));
-      this._m.compose(b.p, b.q, this._s.set(s, s, s));
+      const s = this.size * b.s * this.scale * (1 + (b.pop > 0 ? 0.6 * Math.sin(clamp(b.pop / 4, 0, 1) * Math.PI) : 0)) * (1 + b.hl * 0.45);
+      this._m.compose(b.r, b.q, this._s.set(s, s, s));
       this.mesh.setMatrixAt(i, this._m);
     }
     this.mesh.instanceMatrix.needsUpdate = true;
+    // the highlighted bean glows a little (instance colour), the last one goes back
+    if (this.hover !== this.hoverWas) {
+      const c = new THREE.Color();
+      if (this.hoverWas >= 0 && this.hoverWas < this.count) this.mesh.setColorAt(this.hoverWas, c.setScalar(this.hoverCol ?? 1));
+      if (this.hover >= 0) { this.mesh.getColorAt(this.hover, c); this.hoverCol = c.r; this.mesh.setColorAt(this.hover, c.setRGB(2.2, 1.7, 1.2)); }
+      this.hoverWas = this.hover;
+      this.mesh.instanceColor.needsUpdate = true;
+    }
   }
 }
 

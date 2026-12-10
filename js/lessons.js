@@ -75,7 +75,7 @@ export class Director {
       robusta: this.label('Robusta', 'straight crease · ~2.2% caffeine'),
       crema: this.label('Crema', 'CO₂ bubbles + coffee oils'),
       foam: this.label('Microfoam', 'proteins wrap each bubble'),
-      fact: this.label('Tap a bean', 'for a coffee secret', { h: 0.011 }),
+      fact: this.label('Tap or pinch a bean', 'for a coffee secret · push them around!', { h: 0.011 }),
     };
     this.lesson = null; this.steps = []; this.i = 0; this.stepT = 0;
     this.clock = 0; this.idleT = 0; this.auto = false; this.paused = false; this.timeScale = 1;
@@ -104,7 +104,7 @@ export class Director {
     this.lesson = 'hello';
     this.steps = [
       { say: "Hi! I'm Ella, your coffee guide. I'm right here, life size, behind the glass.", mood: 'happy', wave: true },
-      { say: 'Pick a lesson below, or tap one of the floating beans for a coffee secret.', mood: 'wink', present: true, begin: () => this.L.fact.show(V(-0.2, 1.645, 0.06)) },
+      { say: 'Pick a lesson, or reach out and push the floating beans around. Pinch one for a coffee secret!', mood: 'wink', present: true, begin: () => this.L.fact.show(V(-0.13, 1.6, 0.06)) },
     ];
     this.i = -1; this.next();
     this.hud?.lesson(null);
@@ -119,6 +119,8 @@ export class Director {
     const fact = BEAN_FACTS[(this.factN = ((this.factN ?? -1) + 1) % BEAN_FACTS.length)];
     this.lesson = 'fact';
     this.steps = [{ say: fact, mood: 'wow', look: () => this.swarm.pos(i), point: () => this.swarm.pos(i) }];
+    this.hud?.fact?.(fact, lineDur(fact) + 1.5);
+    this.L.fact.hide();
     this.i = -1; this.next();
   }
 
@@ -224,19 +226,34 @@ export class Director {
     this.speakShow([{ say: lines[0], mood: lines[1], look: () => this.juggle.top() || this.stage.viewer, present: ev === 'bounce' && n >= 10, dur: 1.5 }]);
   }
 
-  /** Hands in the lessons: pinch a floating bean to tap it; pinch near Ella to say hi. */
+  /**
+   * Hands and the floating beans: an open hand (or a controller hand, or a dragged pointer) pushes
+   * the beans around; the bean nearest your pinch point lights up, and a pinch picks it for its
+   * explainer. Pinch near Ella to say hi.
+   */
   handPicks() {
-    const I = this.input;
-    if (!I || this.juggle?.active) return;
+    const I = this.input, S = this.swarm;
+    if (!I || this.juggle?.active || this.barista?.active) { S.hover = -1; return; }
+    const free = S.mode === 'orbit' || S.mode === 'gather' || S.mode === 'shower';
+    const pp = this._pp || (this._pp = new THREE.Vector3());
+    let hover = -1, hd = 9;
     for (const k of ['L', 'R']) {
       const h = I.hands[k];
-      if (!h.pinchEdge) continue;
-      const tip = h.p.clone().add(h.tips[1] || new THREE.Vector3());
-      let best = -1, bd = 0.055;
-      for (let i = 0; i < this.swarm.count; i++) { const p = this.swarm.pos(i); const d = Math.hypot(p.x - tip.x, p.y - tip.y); if (d < bd) { bd = d; best = i; } }
-      if (best >= 0) this.tapBean(best);
-      else if (Math.hypot(tip.x - this.ella.x, tip.y - 1.5) < 0.12 && !this.steps.length) this.greet();
+      if (!h.active) continue;
+      const pushing = h.src === 'hand' || h.src === 'pad' || (h.src === 'mouse' && I.mouse.down);
+      if (free && pushing && !h.pinch) S.push(h.p, h.v, 0.05);
+      if (h.src === 'mouse') continue; // the pointer picks by clicking
+      // the pinch point: between thumb and index tips (or the palm without tracked fingers)
+      pp.copy(h.p);
+      if (h.tipsReal) pp.addScaledVector(h.tips[0], 0.5).addScaledVector(h.tips[1], 0.5);
+      const i = free ? S.nearest(pp, 0.08) : -1;
+      if (i >= 0) { const d = S.pos(i).distanceTo(pp); if (d < hd) { hd = d; hover = i; } }
+      if (h.pinchEdge) {
+        if (i >= 0) this.tapBean(i);
+        else if (Math.hypot(pp.x - this.ella.x, pp.y - 1.5) < 0.12 && !this.steps.length) this.greet();
+      }
     }
+    S.hover = hover;
   }
 
   // ── runner ────────────────────────────────────────────────────────────────────────────────
@@ -301,6 +318,7 @@ export class Director {
     this.barista?.update(dt, !!this.steps[this.i]);
     this.ella.viewer.copy(this.stage.viewer);
     this.ella.update(dt);
+    this.barista?.post(dt); // the jug follows her real palm
     // props and effects
     const t = this.clock;
     this.swarm.update(dt); this.heroA.update(dt); this.heroB.update(dt); this.cherry.update(dt);

@@ -243,28 +243,75 @@ export class Stream {
   }
 }
 
+// ── a falling stream with real gravity ─────────────────────────────────────────────────────────
+/**
+ * Liquid leaving a spout with a small sideways speed and falling under g = 9.8 m/s²: a tube along
+ * the parabola, rebuilt each frame while it flows (12 segments; cheap). `set` returns the landing
+ * point at height `landY`.
+ */
+export class ArcStream {
+  constructor(scene, color, radius = 0.0025, { emissive = 0 } = {}) {
+    this.r = radius;
+    this.mat = new THREE.MeshPhysicalMaterial({ color, roughness: 0.15, clearcoat: 1, clearcoatRoughness: 0.1, emissive, emissiveIntensity: emissive ? 0.25 : 0 });
+    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.mat);
+    this.mesh.visible = false; this.mesh.renderOrder = 2; this.mesh.frustumCulled = false;
+    scene.add(this.mesh);
+    this.flow = 0; this.target = 0;
+    this.pts = Array.from({ length: 9 }, () => new THREE.Vector3());
+    this.land = new THREE.Vector3();
+  }
+  /** Where liquid leaving `a` with sideways speed (vx, vz) lands at height landY (no drawing). */
+  landing(a, vx, vz, landY, out = this.land) {
+    const v0 = 0.04, dy = Math.max(0, a.y - landY);
+    const T = (-v0 + Math.sqrt(v0 * v0 + 2 * 9.8 * dy)) / 9.8;
+    return out.set(a.x + vx * T, landY, a.z + vz * T);
+  }
+  set(a, vx, vz, landY, on, flowK = 1) {
+    this.target = on ? 1 : 0;
+    if (!a) return null;
+    const v0 = 0.04, dy = Math.max(0.002, a.y - landY);
+    const T = (-v0 + Math.sqrt(v0 * v0 + 2 * 9.8 * dy)) / 9.8;
+    this.pts.forEach((p, i) => { const t = (i / (this.pts.length - 1)) * T; p.set(a.x + vx * t, a.y - v0 * t - 4.9 * t * t, a.z + vz * t); });
+    this.land.copy(this.pts[this.pts.length - 1]);
+    if (this.flow > 0.03 || on) {
+      this.mesh.geometry.dispose();
+      const r = this.r * Math.max(0.35, Math.sqrt(flowK));
+      this.mesh.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(this.pts), 12, r, 7, false);
+    }
+    return this.land;
+  }
+  update(dt) {
+    this.flow += (this.target - this.flow) * (1 - Math.exp(-10 * dt));
+    this.mesh.visible = this.flow > 0.03;
+    this.mesh.scale.setScalar(1); // thickness lives in the geometry
+  }
+}
+
 // ── labels ────────────────────────────────────────────────────────────────────────────────────
 /**
  * A floating 3D caption: a canvas card on a plane facing +z, with an optional leader line to the
  * thing it names. Real size (height in metres) so it reads at the same physical size as the bean
  * it labels. Layer 1.
  */
+export const LABEL_SCALE = 1.45; // every caption 45% bigger than first built: readable from a step back on the 27" panel
+
 export class Label {
   constructor(scene, text, { h = 0.018, color = '#ffd9a8', sub = '', accent = '#ff6fae' } = {}) {
+    h *= LABEL_SCALE;
     const c = document.createElement('canvas');
     const g = c.getContext('2d');
-    const F = 64;
+    const F = 96;
     g.font = `700 ${F}px "Segoe UI", sans-serif`;
     const w1 = g.measureText(text).width;
-    g.font = `400 ${F * 0.62}px "Segoe UI", sans-serif`;
+    g.font = `500 ${F * 0.66}px "Segoe UI", sans-serif`;
     const w2 = sub ? g.measureText(sub).width : 0;
     const W = Math.ceil(Math.max(w1, w2) + F * 0.9), H = Math.ceil(sub ? F * 2.05 : F * 1.45);
     c.width = W; c.height = H;
-    g.fillStyle = 'rgba(14,9,7,0.82)'; g.beginPath(); g.roundRect(2, 2, W - 4, H - 4, F * 0.36); g.fill();
+    g.fillStyle = 'rgba(14,9,7,0.92)'; g.beginPath(); g.roundRect(2, 2, W - 4, H - 4, F * 0.36); g.fill();
     g.strokeStyle = accent; g.lineWidth = 3; g.globalAlpha = 0.65; g.beginPath(); g.roundRect(2, 2, W - 4, H - 4, F * 0.36); g.stroke(); g.globalAlpha = 1;
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillStyle = color; g.font = `700 ${F}px "Segoe UI", sans-serif`; g.fillText(text, W / 2, sub ? F * 0.72 : H / 2);
-    if (sub) { g.fillStyle = 'rgba(245,230,211,0.8)'; g.font = `400 ${F * 0.62}px "Segoe UI", sans-serif`; g.fillText(sub, W / 2, F * 1.5); }
+    if (sub) { g.fillStyle = 'rgba(250,238,222,0.95)'; g.font = `500 ${F * 0.66}px "Segoe UI", sans-serif`; g.fillText(sub, W / 2, F * 1.5); }
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
     const hh = sub ? h * 1.4 : h;
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(hh * W / H, hh), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false, opacity: 0 }));
@@ -279,7 +326,13 @@ export class Label {
     this.width = hh * W / H;
   }
   /** Show at `pos`, with a leader to `anchor` (or none). */
-  show(pos, anchor = null) { this.mesh.position.copy(pos); this.anchor = anchor; this.target = 1; return this; }
+  show(pos, anchor = null) {
+    this.mesh.position.copy(pos);
+    // keep the whole card on the 27" window and clear of the lesson rail on the left
+    const minX = -0.215 + this.width / 2, maxX = 0.29 - this.width / 2;
+    this.mesh.position.x = clamp(pos.x, minX, Math.max(minX, maxX));
+    this.anchor = anchor; this.target = 1; return this;
+  }
   hide() { this.target = 0; return this; }
   update(dt) {
     this.o += (this.target - this.o) * (1 - Math.exp(-6 * dt));
@@ -292,7 +345,8 @@ export class Label {
       const m = this.mesh.position;
       // the leader leaves the card's nearest edge
       const ex = clamp(a.x, m.x - this.width / 2, m.x + this.width / 2);
-      pa.setXYZ(0, ex, m.y + (a.y < m.y ? -0.012 : 0.012), m.z); pa.setXYZ(1, a.x, a.y, a.z); pa.needsUpdate = true;
+      const hh = this.mesh.geometry.parameters.height / 2;
+      pa.setXYZ(0, ex, m.y + (a.y < m.y ? -hh : hh), m.z); pa.setXYZ(1, a.x, a.y, a.z); pa.needsUpdate = true;
       this.line.material.opacity = this.o * 0.8;
     }
   }

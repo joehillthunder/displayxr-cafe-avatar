@@ -29,6 +29,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 // ── HUD ──
 const hud = {
   subT: 0,
+  fact(text, sec = 8) { $('fact-text').textContent = text; $('fact').classList.remove('off'); this.factT = sec; },
   subtitle(text) { $('sub-text').textContent = text; $('subtitle').classList.remove('off'); this.subT = 1.6 + text.length * 0.066; },
   toast(text) {
     const el = document.createElement('div'); el.className = 'toast'; el.textContent = text;
@@ -36,6 +37,7 @@ const hud = {
     setTimeout(() => el.classList.add('out'), 2600); setTimeout(() => el.remove(), 3200);
   },
   lesson(id) {
+    document.body.dataset.lesson = id || '';
     document.querySelectorAll('.lesson').forEach((b) => b.classList.toggle('on', b.dataset.id === id));
     const L = LESSONS.find((l) => l.id === id);
     $('ltitle').textContent = L ? `${L.icon} ${L.title}` : '';
@@ -253,6 +255,7 @@ stage.onTick = (dt) => {
   handViz.update(dt, input, { bowl: juggle.active, hidden: barista.active });
   set.update(director.clock, dt);
   if (hud.subT > 0) { hud.subT -= dt; if (hud.subT <= 0) $('subtitle').classList.add('off'); }
+  if (hud.factT > 0) { hud.factT -= dt; if (hud.factT <= 0) $('fact').classList.add('off'); }
 };
 
 (async () => {
