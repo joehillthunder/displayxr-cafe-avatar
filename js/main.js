@@ -17,6 +17,7 @@ import { ROAST_STAGES } from './beans.js';
 import { NOTES } from './props.js';
 import { Audio, Voice } from './audio.js';
 import { Input, HandViz } from './input.js';
+import { HandCursor } from './handcursor.js';
 import { Juggle } from './juggle.js';
 import { Barista, ORDERS } from './barista.js';
 
@@ -69,7 +70,7 @@ const hud = {
     box.classList.remove('off');
     if (C === 'slider') {
       box.innerHTML = `<label class="roast">🔥 Roast <span>Green</span><input id="rng-roast" type="range" min="20" max="240" step="1" value="20"><span>French</span></label>`;
-      $('rng-roast').oninput = (e) => { director.idleT = 0; director.setTemp(parseFloat(e.target.value)); director.heroA.show(null, true); };
+      $('rng-roast').oninput = (e) => director.roastBy(parseFloat(e.target.value));
       return;
     }
     box.innerHTML = C.map(([a, t]) => `<button class="ctl" data-a="${a}">${esc(t)}</button>`).join('');
@@ -94,12 +95,13 @@ director.set = set;
 const input = new Input({ stage, hud, onAction: (a) => padAction(a) });
 const juggle = new Juggle(stage.scene, { audio, input, onEvent: (ev, n) => director.onJuggle(ev, n) });
 const handViz = new HandViz(stage.scene);
+const handCursor = new HandCursor({ input, onPress: () => { start(); audio.blip?.(700); } });
 director.input = input; director.juggle = juggle;
 const barista = (director.barista = new Barista(director));
 // the room environment is a bright studio: scale every material's reflections once
 const seen = new Set();
 stage.scene.traverse((o) => { for (const m of [].concat(o.material || [])) if (!seen.has(m)) { seen.add(m); m.envMapIntensity = (m.envMapIntensity ?? 1) * ENV; } });
-window.cafe = { stage, ella, director, audio, voice, set, input, juggle, barista };
+window.cafe = { stage, ella, director, audio, voice, set, input, juggle, barista, hc: handCursor };
 
 // Ella's Tripo body (shared with the robot-barista demo); the procedural Ella stays if it fails
 const ready = (async () => {
@@ -190,7 +192,7 @@ function padAction(a) {
 let rtWas = 0;
 function padAnalog() {
   const rt = input.pad ? input.rt || 0 : 0;
-  if (director.lesson === 'roast' && rt > 0.04 && Math.abs(rt - rtWas) > 0.004) { director.idleT = 0; director.setTemp(20 + 220 * rt); director.heroA.show(null, true); }
+  if (director.lesson === 'roast' && rt > 0.04 && Math.abs(rt - rtWas) > 0.004) director.roastBy(20 + 220 * rt);
   if (director.lesson === 'aroma' && rt > 0.6 && rtWas <= 0.6) director.action('breathe');
   rtWas = rt;
 }
@@ -250,6 +252,7 @@ if (P.has('skip')) director.simulate(parseFloat(P.get('skip')));
 
 stage.onTick = (dt) => {
   input.update(dt);
+  handCursor.update(dt); // before the director: a hand on a control doesn't also pick a bean or pour
   padAnalog();
   director.update(dt);
   handViz.update(dt, input, { bowl: juggle.active, hidden: barista.active });

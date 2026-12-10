@@ -15,8 +15,9 @@ import { beanGeometry, beanMaterial } from './beans.js';
 import { PLANE_Z, BOX } from './input.js';
 import { clamp } from './util.js';
 
-const G = 0.9; // m/s²
-const CATCH_R = 0.042; // palm radius for a bounce, metres
+const G = 0.8; // m/s²
+const CATCH_R = 0.06; // palm radius for a bounce, metres (forgiving: real tracking jitters)
+const ASSIST_R = 0.12; // a falling bean drifts toward a palm this close (sideways)
 const FLOOR = 1.29; // below the window: a drop
 const STEPS = [0, 6, 15, 30, 50]; // juggles at which bean n+1 joins
 const MAX = 5;
@@ -87,6 +88,12 @@ export class Juggle {
     for (const b of this.beans) {
       if (b.wait > 0) { b.wait -= dt; b.mesh.visible = b.wait <= 0; continue; }
       b.v.y -= G * dt;
+      // a falling bean drifts gently toward the nearest palm below it, so near-misses still land
+      if (b.v.y < 0) {
+        let nh = null, nd = ASSIST_R;
+        for (const h of hs) { const d = Math.abs(b.p.x - h.p.x); if (d < nd && b.p.y > h.p.y - 0.02) { nd = d; nh = h; } }
+        if (nh) b.v.x += ((nh.p.x - b.p.x) * 6 - b.v.x) * Math.min(1, dt * 3);
+      }
       b.p.addScaledVector(b.v, dt);
       // side walls of the window: a soft bounce back in
       if (b.p.x < BOX.x0) { b.p.x = BOX.x0; b.v.x = Math.abs(b.v.x) * 0.6; }
@@ -94,8 +101,9 @@ export class Juggle {
       // palms: a falling bean that lands on a hand bounces up toward the other hand
       if (b.v.y < 0) {
         for (const h of hs) {
+          // a generous 9 cm band around the palm: a hand moving up fast can't skip over the bean
           const dx = b.p.x - h.p.x, dy = b.p.y - (h.p.y + 0.012);
-          if (Math.abs(dx) < CATCH_R && dy < 0.02 && dy > -0.03) { this.bounce(b, h, hs); break; }
+          if (Math.abs(dx) < CATCH_R && dy < 0.03 && dy > -0.06) { this.bounce(b, h, hs); break; }
         }
       }
       if (b.p.y < FLOOR) this.miss(b);
@@ -116,7 +124,8 @@ export class Juggle {
     const T = (2 * vy) / G;
     const other = hs.find((o) => o !== h);
     const cx = (BOX.x0 + BOX.x1) / 2;
-    const tx = other ? other.p.x : cx - (b.p.x - cx) * 0.4 + (Math.random() - 0.5) * 0.04;
+    // two hands: toward the other one; one hand: back over the same hand, drifting a little toward the middle
+    const tx = other ? other.p.x : h.p.x + (cx - h.p.x) * 0.15 + (Math.random() - 0.5) * 0.03;
     b.v.set(clamp((tx - b.p.x) / T + h.v.x * 0.15, -0.3, 0.3), vy, 0);
     b.p.y = h.p.y + 0.02;
     b.w = 4 + Math.random() * 5;

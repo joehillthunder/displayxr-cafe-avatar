@@ -209,7 +209,7 @@ export class Barista {
       u = this.cursor.u = (hand.p.x - BOX.x0) / (BOX.x1 - BOX.x0);
       v = this.cursor.v = (hand.p.y - BOX.y0) / (BOX.y1 - BOX.y0);
     }
-    const held = src === 'mouse' ? I.mouse.down : src === 'hand' ? hand.pinch : false;
+    const held = src === 'mouse' ? I.mouse.down : src === 'hand' ? hand.pinch && !hand.ui : false;
     this.ramp = held ? Math.min(1, this.ramp + dt * 0.8) : Math.max(0, this.ramp - dt * 2.5);
     let tip = this.ramp * MAX_TIP;
     if (I?.pad) tip = Math.max(tip, (I.rt || 0) * MAX_TIP);

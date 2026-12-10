@@ -35,6 +35,10 @@
   #subtitle { background: rgba(14,9,7,.82); border: 1px solid rgba(255,111,174,.35); border-radius: 14px; padding: 12px 24px; font-size: clamp(20px, 1.45vw, 32px); line-height: 1.38; max-width: 100%; text-align: center; transition: opacity .5s; }
   #subtitle b { color: var(--pink); font-style: italic; font-family: 'Segoe Script', cursive; margin-right: 8px; }
   #subtitle.off { opacity: 0; }
+  /* hand cursor (handcursor.js): a ring per tracked hand; a pinch presses the control under it */
+  .hcur { position: fixed; left: 0; top: 0; width: 46px; height: 46px; margin: 0; border-radius: 50%; border: 3px solid rgba(255,190,120,.95); box-shadow: 0 0 14px rgba(255,150,60,.7), inset 0 0 10px rgba(255,150,60,.5); pointer-events: none; z-index: 9999; opacity: 0; transition: opacity .2s, border-color .15s; }
+  .hcur.hot { border-color: #fff3d6; background: rgba(255,170,80,.22); }
+  .hhover { outline: 3px solid #ffcf8a !important; outline-offset: 2px; box-shadow: 0 0 22px rgba(255,170,80,.75) !important; }
   /* the barista game's cup sits low on the left: subtitles and buttons move to the right half */
   body[data-lesson="barista"] #bottom { left: auto; right: 16px; transform: none; width: min(980px, 54vw); }
   /* the explainer card: a picked bean's coffee secret, big enough to read from a step back */
@@ -121,6 +125,7 @@
     <ul>
       <li><b>Lessons</b>: Beans, Roast, Espresso, Milk foam, Aroma (keys <kbd>1</kbd>–<kbd>5</kbd>)</li>
       <li><b>Tap a floating bean</b> for a coffee secret · <kbd>B</kbd> bean shower · <kbd>W</kbd> say hi</li>
+      <li><b>Hands on the buttons:</b> with an Ultraleap, a glowing ring follows each hand over the page: hover a lesson, a button or the roast slider and <b>pinch</b> to press it (pinch and slide to roast)</li>
       <li><b>Juggle beans</b> (<kbd>6</kbd> / <kbd>J</kbd>): bounce them off your palms with an <b>Ultraleap</b> hand tracker, an <b>Xbox controller</b> (sticks = hands) or the mouse</li>
       <li><b>Barista game</b> (<kbd>7</kbd> / <kbd>G</kbd>): steer Ella's hands to pour the espresso, then the milk: pour high for milk, low and close for foam and latte art</li>
       <li>🎮 A play · B stop · X bean shower · Y juggle · LB/RB lessons · RT roast · Menu say hi</li>

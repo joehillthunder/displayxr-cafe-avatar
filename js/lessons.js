@@ -168,7 +168,7 @@ export class Director {
     this.readout = null; this.hud?.readout(null);
     this.ella.reach('L', null); this.ella.reach('R', null);
     this.ella.lookTarget = null;
-    this.breatheT = 0; this.showerT = 0;
+    this.breatheT = 0; this.showerT = 0; this.userRoast = false;
     if (this.set) this.set.coasterOn = true;
     this.juggle?.stop();
     this.barista?.stop();
@@ -248,6 +248,7 @@ export class Director {
       if (h.tipsReal) pp.addScaledVector(h.tips[0], 0.5).addScaledVector(h.tips[1], 0.5);
       const i = free ? S.nearest(pp, 0.08) : -1;
       if (i >= 0) { const d = S.pos(i).distanceTo(pp); if (d < hd) { hd = d; hover = i; } }
+      if (h.ui) continue; // the hand is on a page control (handcursor.js)
       if (h.pinchEdge) {
         if (i >= 0) this.tapBean(i);
         else if (Math.hypot(pp.x - this.ella.x, pp.y - 1.5) < 0.12 && !this.steps.length) this.greet();
@@ -272,6 +273,7 @@ export class Director {
 
   endLesson() {
     const was = this.lesson;
+    if (this.juggle?.active || this.barista?.active) { this.idleT = 0; return; } // a game outlives its intro line
     this.lesson = null;
     this.ella.reach('L', null); this.ella.reach('R', null); this.ella.lookTarget = null;
     this.ella.mood = 'happy';
@@ -379,6 +381,9 @@ export class Director {
     }
   }
 
+  /** The visitor roasts (slider, trigger, hand): Ella's narration stops driving the temperature. */
+  roastBy(T) { this.userRoast = true; this.idleT = 0; this.setTemp(T); this.heroA.show(null, true); }
+
   setTemp(T) {
     const prev = this.temp;
     this.temp = clamp(T, 20, 240);
@@ -434,7 +439,8 @@ export class Director {
   L_roast() {
     const C = V(-0.16, 1.53, 0.045);
     const line = V(-0.02, 1.405, 0.07);
-    const ramp = (a, b) => (k) => this.setTemp(lerp(a, b, k));
+    // Ella's demo roast, until you touch the slider (or the trigger): then the bean is yours
+    const ramp = (a, b) => (k) => { if (!this.userRoast) this.setTemp(lerp(a, b, k)); };
     return [
       { say: 'Fresh from the farm, coffee beans are green, dense and grassy. Roasting is where the flavour is born.', mood: 'happy', look: C, point: C,
         begin: () => {
