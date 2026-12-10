@@ -18,6 +18,7 @@ import { NOTES } from './props.js';
 import { Audio, Voice } from './audio.js';
 import { Input, HandViz } from './input.js';
 import { HandCursor } from './handcursor.js';
+import { PadGuide } from './padguide.js';
 import { Juggle } from './juggle.js';
 import { Barista, ORDERS } from './barista.js';
 
@@ -28,6 +29,8 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ── HUD ──
+let focusIx = 0; // the lesson the controller highlights on the rail
+let padGuide = null; // the controller legend (js/padguide.js), made once the director exists
 const hud = {
   subT: 0,
   fact(text, sec = 8) { $('fact-text').textContent = text; $('fact').classList.remove('off'); this.factT = sec; },
@@ -41,6 +44,7 @@ const hud = {
     document.body.dataset.lesson = id || '';
     document.querySelectorAll('.lesson').forEach((b) => b.classList.toggle('on', b.dataset.id === id));
     const L = LESSONS.find((l) => l.id === id);
+    if (L) { focusIx = LESSONS.indexOf(L); this.focus(focusIx); } // the controller highlight follows the lesson playing
     $('ltitle').textContent = L ? `${L.icon} ${L.title}` : '';
     if (!id) this.controls(null);
   },
@@ -66,6 +70,7 @@ const hud = {
       barista: [['bnext', '▶ Next / Serve'], ...Object.entries(ORDERS).map(([k, o]) => ['border:' + k, o.name]), ['recenter', '✋ Re-centre'], ['stopjuggle', '⏹ Stop']],
     }[id];
     const box = $('controls');
+    if (padGuide) padGuide.ctlIx = -1; // a new set of buttons: the controller highlight starts over
     if (!C) { box.innerHTML = ''; box.classList.add('off'); return; }
     box.classList.remove('off');
     if (C === 'slider') {
@@ -98,6 +103,8 @@ const handViz = new HandViz(stage.scene);
 const handCursor = new HandCursor({ input, onPress: () => { start(); audio.blip?.(700); } });
 director.input = input; director.juggle = juggle;
 const barista = (director.barista = new Barista(director));
+padGuide = new PadGuide({ input, director, juggle, barista });
+let padPressed = false;
 // the room environment is a bright studio: scale every material's reflections once
 const seen = new Set();
 stage.scene.traverse((o) => { for (const m of [].concat(o.material || [])) if (!seen.has(m)) { seen.add(m); m.envMapIntensity = (m.envMapIntensity ?? 1) * ENV; } });
@@ -168,14 +175,14 @@ function ctlAction(a, arg) {
 }
 
 // ── Xbox controller ──
-let focusIx = 0;
 function padAction(a) {
   start();
+  padPressed = true;
   const n = LESSONS.length;
   switch (a) {
     case 'pad:UP': focusIx = (focusIx + n - 1) % n; hud.focus(focusIx); audio.blip(560); break;
     case 'pad:DOWN': focusIx = (focusIx + 1) % n; hud.focus(focusIx); audio.blip(620); break;
-    case 'pad:A': if (barista.active) barista.advance(); else { hud.focus(focusIx); director.play(LESSONS[focusIx].id); } break;
+    case 'pad:A': if (padGuide.press()) break; if (barista.active) barista.advance(); else { hud.focus(focusIx); director.play(LESSONS[focusIx].id); } break;
     case 'pad:LB': case 'pad:RB': {
       const cur = Math.max(0, LESSONS.findIndex((l) => l.id === director.lesson));
       focusIx = (cur + (a === 'pad:RB' ? 1 : n - 1)) % n; hud.focus(focusIx); director.play(LESSONS[focusIx].id); break;
@@ -185,7 +192,7 @@ function padAction(a) {
     case 'pad:Y': if (juggle.active) { director.clear(); director.lesson = null; hud.lesson(null); } else director.startJuggle(); break;
     case 'pad:MENU': director.greet(); break;
     case 'pad:VIEW': actions.voice(); break;
-    case 'pad:LEFT': case 'pad:RIGHT': if (juggle.active) { input.recenter(); } break;
+    case 'pad:LEFT': case 'pad:RIGHT': if (padGuide.step(a === 'pad:RIGHT' ? 1 : -1)) audio.blip(a === 'pad:RIGHT' ? 660 : 600); break;
   }
 }
 /** Analog triggers: RT roasts the bean in the Roast lesson, and breathes in during Aroma. */
@@ -253,6 +260,7 @@ if (P.has('skip')) director.simulate(parseFloat(P.get('skip')));
 stage.onTick = (dt) => {
   input.update(dt);
   handCursor.update(dt); // before the director: a hand on a control doesn't also pick a bean or pour
+  padGuide.update(dt, padPressed); padPressed = false;
   padAnalog();
   director.update(dt);
   handViz.update(dt, input, { bowl: juggle.active, hidden: barista.active });

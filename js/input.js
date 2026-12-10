@@ -11,8 +11,9 @@
 //
 // Controller (Gamepad API, standard mapping): left stick = left hand, right stick = right hand,
 // A play the highlighted lesson · B stop · X bean shower · Y juggle · LB/RB previous/next lesson ·
-// D-pad up/down highlight · Menu say hi · View voice · RT roast the bean (Roast lesson) / breathe in
-// (Aroma). Bean bounces rumble the controller.
+// D-pad up/down highlight · D-pad left/right + A the lesson's own buttons (padguide.js) · Menu say hi ·
+// View voice · RT roast the bean (Roast lesson) / breathe in (Aroma). Bean bounces rumble the controller.
+// An on-screen guide (padguide.js) shows the buttons for whatever is on screen.
 //
 // Mouse: the pointer is the right hand (2D testing, or a touch screen).
 

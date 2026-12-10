@@ -35,6 +35,22 @@
   #subtitle { background: rgba(14,9,7,.82); border: 1px solid rgba(255,111,174,.35); border-radius: 14px; padding: 12px 24px; font-size: clamp(20px, 1.45vw, 32px); line-height: 1.38; max-width: 100%; text-align: center; transition: opacity .5s; }
   #subtitle b { color: var(--pink); font-style: italic; font-family: 'Segoe Script', cursive; margin-right: 8px; }
   #subtitle.off { opacity: 0; }
+  /* controller guide (padguide.js): bottom-left, under the lesson rail */
+  #padguide { position: fixed; left: 12px; bottom: 12px; z-index: 11; width: 300px; background: rgba(16,10,8,.9); border: 1px solid rgba(255,200,150,.22); border-left: 3px solid #5cb85c; border-radius: 16px; padding: 10px 14px 10px; font-size: 15px; transition: opacity .35s, transform .35s; transform-origin: bottom left; }
+  #padguide.off { opacity: 0; pointer-events: none; transform: translateY(12px); }
+  #padguide.big { animation: pgpulse 1.2s ease-in-out infinite; } /* first time: glow so it gets noticed (no scaling: the rail sits right above) */
+  @keyframes pgpulse { 50% { box-shadow: 0 0 46px rgba(92,184,92,.65); border-color: rgba(140,230,140,.8); } }
+  #padguide h4 { margin: 0 0 4px; font: 700 13px 'Segoe UI'; letter-spacing: .14em; text-transform: uppercase; color: #9fe39f; }
+  #padguide .tip { margin: 0 0 8px; font-size: 15px; line-height: 1.3; color: #ffe2bf; }
+  #padguide .row { display: flex; align-items: center; gap: 10px; padding: 2px 0; }
+  #padguide .gl { min-width: 86px; display: flex; gap: 4px; justify-content: flex-end; }
+  .pg { display: inline-flex; align-items: center; justify-content: center; height: 24px; min-width: 24px; border-radius: 12px; font: 800 13px 'Segoe UI'; color: #fff; box-shadow: inset 0 -2px 0 rgba(0,0,0,.35); }
+  .pg.g-a { background: #3fa34d; } .pg.g-b { background: #d9443a; } .pg.g-x { background: #2f74d8; } .pg.g-y { background: #e9b70c; color: #2a1d00; }
+  .pg.pill { padding: 0 8px; border-radius: 7px; background: #4a4440; font-size: 12px; }
+  .pg.stick { background: radial-gradient(circle at 50% 45%, #6a625c 0 40%, #2e2926 42%); border: 2px solid #8a817a; }
+  .pg.dpad { padding: 0 6px; border-radius: 6px; background: #3a3532; font-size: 11px; letter-spacing: -1px; }
+  .pfocus { outline: 3px solid #5cb85c !important; outline-offset: 2px; box-shadow: 0 0 20px rgba(92,184,92,.7) !important; }
+  body.nohud #padguide { display: none; }
   /* hand cursor (handcursor.js): a ring per tracked hand; a pinch presses the control under it */
   .hcur { position: fixed; left: 0; top: 0; width: 46px; height: 46px; margin: 0; border-radius: 50%; border: 3px solid rgba(255,190,120,.95); box-shadow: 0 0 14px rgba(255,150,60,.7), inset 0 0 10px rgba(255,150,60,.5); pointer-events: none; z-index: 9999; opacity: 0; transition: opacity .2s, border-color .15s; }
   .hcur.hot { border-color: #fff3d6; background: rgba(255,170,80,.22); }
@@ -114,6 +130,7 @@
 </div>
 <div id="lessons"></div>
 <div id="toasts"></div>
+<div id="padguide" class="off"></div>
 <div id="fact" class="off"><small>☕ Coffee secret</small><div id="fact-text"></div></div>
 
 <div id="intro">
@@ -125,6 +142,7 @@
     <ul>
       <li><b>Lessons</b>: Beans, Roast, Espresso, Milk foam, Aroma (keys <kbd>1</kbd>–<kbd>5</kbd>)</li>
       <li><b>Tap a floating bean</b> for a coffee secret · <kbd>B</kbd> bean shower · <kbd>W</kbd> say hi</li>
+      <li><b>Xbox controller:</b> a guide in the bottom-left shows the buttons for whatever is on screen; D-pad ▲▼ + A picks a lesson, D-pad ◀▶ + A presses the lesson's own buttons, RT roasts / breathes in / pours</li>
       <li><b>Hands on the buttons:</b> with an Ultraleap, a glowing ring follows each hand over the page: hover a lesson, a button or the roast slider and <b>pinch</b> to press it (pinch and slide to roast)</li>
       <li><b>Juggle beans</b> (<kbd>6</kbd> / <kbd>J</kbd>): bounce them off your palms with an <b>Ultraleap</b> hand tracker, an <b>Xbox controller</b> (sticks = hands) or the mouse</li>
       <li><b>Barista game</b> (<kbd>7</kbd> / <kbd>G</kbd>): steer Ella's hands to pour the espresso, then the milk: pour high for milk, low and close for foam and latte art</li>
