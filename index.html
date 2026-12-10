@@ -47,6 +47,10 @@
   .lesson b { flex: 1; }
   .lesson span { font-size: 20px; } .lesson kbd { font: 600 11px Consolas; opacity: .5; }
   .lesson.on { background: linear-gradient(90deg, rgba(255,176,74,.3), rgba(255,111,174,.3)); border-color: var(--pink); }
+  .lesson.focus { outline: 2px solid var(--amber); outline-offset: -2px; }
+  .lesson.game { margin-top: 6px; border-top: 1px solid rgba(255,200,150,.18); border-radius: 0 0 20px 20px; }
+  #inchip { font: 700 13px 'Segoe UI'; background: var(--glass); border: 1px solid rgba(255,176,74,.4); border-radius: 16px; padding: 5px 10px; }
+  #inchip.off { display: none; }
   .lesson.done b::after { content: ' ✓'; color: var(--amber); }
 
   #toasts { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 12; display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none; }
@@ -69,7 +73,8 @@
     "three": "https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.module.js",
     "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.161.0/examples/jsm/",
     "@displayxr/inline3d": "https://cdn.jsdelivr.net/npm/@displayxr/inline3d@1.60.1/js/inline3d.js",
-    "@displayxr/inline3d/three": "https://cdn.jsdelivr.net/npm/@displayxr/inline3d@1.60.1/js/inline3d-three.js"
+    "@displayxr/inline3d/three": "https://cdn.jsdelivr.net/npm/@displayxr/inline3d@1.60.1/js/inline3d-three.js",
+    "@displayxr/inline3d/hands": "https://cdn.jsdelivr.net/npm/@displayxr/inline3d@1.60.1/js/inline3d-hands.js"
   }
 }
 </script>
@@ -79,6 +84,7 @@
 
 <div id="brand">Ella<small>COFFEE SCHOOL</small><span id="ltitle"></span></div>
 <div id="top">
+  <span id="inchip" class="off"></span>
   <button id="b-hi" title="W">👋 Say hi</button>
   <button id="b-auto" title="A">🔁 Attract</button>
   <button id="b-frame" title="Z: life size / fit">1:1 Life size</button>
@@ -106,6 +112,8 @@
     <ul>
       <li><b>Lessons</b>: Beans, Roast, Espresso, Milk foam, Aroma (keys <kbd>1</kbd>–<kbd>5</kbd>)</li>
       <li><b>Tap a floating bean</b> for a coffee secret · <kbd>B</kbd> bean shower · <kbd>W</kbd> say hi</li>
+      <li><b>Juggle beans</b> (<kbd>6</kbd> / <kbd>J</kbd>): bounce them off your palms with an <b>Ultraleap</b> hand tracker, an <b>Xbox controller</b> (sticks = hands) or the mouse</li>
+      <li>🎮 A play · B stop · X bean shower · Y juggle · LB/RB lessons · RT roast · Menu say hi</li>
       <li><kbd>Z</kbd> life size / fit · <kbd>V</kbd> voice · <kbd>A</kbd> attract loop · <kbd>H</kbd> hide HUD · <kbd>Space</kbd> pause</li>
     </ul>
     <button id="b-start">Meet Ella</button>

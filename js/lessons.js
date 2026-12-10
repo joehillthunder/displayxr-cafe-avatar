@@ -26,6 +26,7 @@ export const LESSONS = [
   { id: 'espresso', name: 'Espresso', icon: '☕', title: 'The perfect shot' },
   { id: 'milk', name: 'Milk foam', icon: '🥛', title: 'Silky microfoam' },
   { id: 'aroma', name: 'Aroma', icon: '♨️', title: "Coffee's perfume" },
+  { id: 'juggle', name: 'Juggle', icon: '🤹', title: 'Juggle the beans', game: true },
 ];
 
 const BEAN_FACTS = [
@@ -85,6 +86,7 @@ export class Director {
 
   // ── public ────────────────────────────────────────────────────────────────────────────────
   play(id) {
+    if (id === 'juggle') { this.startJuggle(); return; }
     const fn = this['L_' + id];
     if (!fn) return;
     this.clear();
@@ -164,8 +166,60 @@ export class Director {
     this.ella.lookTarget = null;
     this.breatheT = 0; this.showerT = 0;
     if (this.set) this.set.coasterOn = true;
+    this.juggle?.stop();
     this.hot = false;
     this.voice?.stop?.();
+  }
+
+  // ── bean juggling ──────────────────────────────────────────────────────────────────────────
+  startJuggle() {
+    this.clear();
+    this.lesson = 'juggle';
+    this.lessonIx = -1;
+    this.hud?.lesson('juggle');
+    this.swarm.set('away', { scale: 0.5 });
+    this.wisps.set(0.3);
+    if (this.set) this.set.coasterOn = false;
+    this.input?.recenter();
+    this.juggle.start();
+    this.hud?.readout(this.juggle.readout());
+    this.hud?.controls('juggle');
+    const how = { hand: 'Hold your hands up in front of the screen, palms up, and bounce the beans off them.',
+      pad: 'Use the two sticks to move your hands under the beans.',
+      mouse: 'Move the pointer under the bean to bounce it.' }[this.input?.source] || 'Use your hands, a controller, or the mouse to bounce the beans.';
+    this.speakShow([{ say: "Let's juggle coffee beans! " + how, mood: 'happy', present: true }]);
+  }
+
+  /** Ella's running commentary on the juggling run (throttled, never over a line she is saying). */
+  onJuggle(ev, n) {
+    if (ev === 'bounce' || ev === 'drop') this.hud?.readout(this.juggle.readout());
+    if (ev === 'stop' || ev === 'start') return;
+    const now = this.clock;
+    if (this.steps[this.i] || now - (this.lastJuggleLine || -9) < 3) return;
+    const lines = {
+      bounce: { 5: ['Nice rhythm!', 'happy'], 10: ['Ten in a row! That is a full espresso dose of skill.', 'wow'], 20: ['Twenty! You juggle like a barista in the morning rush.', 'love'],
+        30: ['Thirty! Can I hire you?', 'love'], 50: ['Fifty juggles! Legendary.', 'wow'], 75: ['Seventy five! I am speechless. Well, almost.', 'wow'] }[n],
+      more: [['Here comes another bean!', 'wink'], ['Three beans! Now we are brewing.', 'wow'], ['Four beans, wow!', 'wow'], ['Five beans. Barista master class!', 'love']][Math.max(0, n - 2)],
+      drop: n >= 5 ? [n >= this.juggle.best && n > 8 ? `Oops! But ${n} was your best run yet!` : `Oops! ${n} juggles. Again!`, 'wink'] : (Math.random() < 0.3 ? ['Coffee on the floor! Try again.', 'wink'] : null),
+    }[ev];
+    if (!lines) return;
+    this.lastJuggleLine = now;
+    this.speakShow([{ say: lines[0], mood: lines[1], look: () => this.juggle.top() || this.stage.viewer, present: ev === 'bounce' && n >= 10, dur: 1.5 }]);
+  }
+
+  /** Hands in the lessons: pinch a floating bean to tap it; pinch near Ella to say hi. */
+  handPicks() {
+    const I = this.input;
+    if (!I || this.juggle?.active) return;
+    for (const k of ['L', 'R']) {
+      const h = I.hands[k];
+      if (!h.pinchEdge) continue;
+      const tip = h.p.clone().add(h.tips[1] || new THREE.Vector3());
+      let best = -1, bd = 0.055;
+      for (let i = 0; i < this.swarm.count; i++) { const p = this.swarm.pos(i); const d = Math.hypot(p.x - tip.x, p.y - tip.y); if (d < bd) { bd = d; best = i; } }
+      if (best >= 0) this.tapBean(best);
+      else if (Math.hypot(tip.x - this.ella.x, tip.y - 1.5) < 0.12 && !this.steps.length) this.greet();
+    }
   }
 
   // ── runner ────────────────────────────────────────────────────────────────────────────────
@@ -204,16 +258,25 @@ export class Director {
       s.tick?.(k, dt);
       this.drive(s, k);
       if (this.stepT >= s.T) this.next();
+    } else if (this.juggle?.active) {
+      // nobody is playing any more: stop after 40 s without input
+      const quiet = this.input ? this.input.t - this.input.lastInputT : 0;
+      this.idleT = 0;
+      if (quiet > 40) { this.juggle.stop(); this.lesson = null; this.hud?.lesson(null); }
     } else {
       this.idleT += dt;
       // attract: start the next lesson by herself after a while, or always with ?auto
-      if ((this.auto && this.idleT > 4) || this.idleT > 45) { this.idleT = 0; this.play(LESSONS[(this.lessonIx + 1) % LESSONS.length].id); }
+      if ((this.auto && this.idleT > 4) || this.idleT > 45) { this.idleT = 0; const ls = LESSONS.filter((l) => !l.game); this.play(ls[(Math.max(-1, this.lessonIx) + 1) % ls.length].id); }
     }
     if (this.pendingNotes?.length) {
       this.pendingNotes = this.pendingNotes.filter((n) => { if (this.clock >= n.at) { this.releaseNote(n.id); return false; } return true; });
     }
     if (this.showerT > 0) { this.showerT -= dt; if (this.showerT <= 0) this.swarm.set('orbit'); }
     this.ambient(dt);
+    if (this.juggle?.active) {
+      this.juggle.update(dt);
+      if (!s) { const top = this.juggle.top(); this.ella.lookTarget = top ? (this._jl || (this._jl = new THREE.Vector3())).copy(top) : null; }
+    }
     this.ella.viewer.copy(this.stage.viewer);
     this.ella.update(dt);
     // props and effects
@@ -223,6 +286,7 @@ export class Director {
     this.shots.forEach((x) => x.update(dt, t)); this.milkStream.update(dt, t);
     this.steam.update(dt); this.wisps.update(dt, t); this.aroma.update(dt, t);
     this.notes.update(dt);
+    this.handPicks();
     for (const l of this.labels) l.update(dt);
     void sim;
   }

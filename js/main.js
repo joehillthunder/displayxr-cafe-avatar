@@ -1,5 +1,6 @@
 // Boot: stage (life-size display rig), café set, Ella, the lesson director, HUD, pointer and keys.
 //
+// Input: Ultraleap hands (DisplayXR hand API), an Xbox controller, mouse/touch; see js/input.js.
 // URL params: ?auto (attract: lessons loop by themselves), ?lesson=beans|roast|espresso|milk|aroma,
 // ?mono (force 2D), ?quality=high|medium|low, ?framing=life|fit, ?screen=27 (panel inches, used
 // until the 3D display reports its real size), ?mute (subtitles only), ?noassets (procedural Ella),
@@ -15,6 +16,8 @@ import { Director, LESSONS } from './lessons.js';
 import { ROAST_STAGES } from './beans.js';
 import { NOTES } from './props.js';
 import { Audio, Voice } from './audio.js';
+import { Input, HandViz } from './input.js';
+import { Juggle } from './juggle.js';
 
 const P = new URLSearchParams(location.search);
 const HEAD_SCALE = 0.7; // Tripo Ella scaled so her helmet is ~0.27 m wide
@@ -37,6 +40,8 @@ const hud = {
     $('ltitle').textContent = L ? `${L.icon} ${L.title}` : '';
     if (!id) this.controls(null);
   },
+  inputChip(text, src) { const el = $('inchip'); el.textContent = text || ''; el.classList.toggle('off', !text); el.title = src ? `Driving the hands: ${src}` : 'Input'; },
+  focus(ix) { document.querySelectorAll('.lesson').forEach((b, i) => b.classList.toggle('focus', i === ix)); },
   lessonDone(id) { document.querySelector(`.lesson[data-id="${id}"]`)?.classList.add('done'); },
   readout(rows, { slider } = {}) {
     const el = $('readout');
@@ -53,6 +58,7 @@ const hud = {
       espresso: [['shot', '☕ Pull another shot']],
       milk: [['steam', '🥛 Steam milk again']],
       aroma: [['breathe', '♨️ Breathe in'], ...NOTES.map((n) => ['note:' + n.id, n.name])],
+      juggle: [['juggle', '🔄 Restart'], ['recenter', '✋ Re-centre hands'], ['stopjuggle', '⏹ Stop']],
     }[id];
     const box = $('controls');
     if (!C) { box.innerHTML = ''; box.classList.add('off'); return; }
@@ -63,7 +69,7 @@ const hud = {
       return;
     }
     box.innerHTML = C.map(([a, t]) => `<button class="ctl" data-a="${a}">${esc(t)}</button>`).join('');
-    box.querySelectorAll('.ctl').forEach((b) => (b.onclick = () => { start(); const [a, arg] = b.dataset.a.split(':'); director.action(a, arg); }));
+    box.querySelectorAll('.ctl').forEach((b) => (b.onclick = () => { start(); const [a, arg] = b.dataset.a.split(':'); ctlAction(a, arg); }));
   },
 };
 
@@ -81,10 +87,14 @@ const voice = new Voice();
 const director = new Director({ stage, ella, audio, voice, hud, quality });
 director.auto = P.has('auto');
 director.set = set;
+const input = new Input({ stage, hud, onAction: (a) => padAction(a) });
+const juggle = new Juggle(stage.scene, { audio, input, onEvent: (ev, n) => director.onJuggle(ev, n) });
+const handViz = new HandViz(stage.scene);
+director.input = input; director.juggle = juggle;
 // the room environment is a bright studio: scale every material's reflections once
 const seen = new Set();
 stage.scene.traverse((o) => { for (const m of [].concat(o.material || [])) if (!seen.has(m)) { seen.add(m); m.envMapIntensity = (m.envMapIntensity ?? 1) * ENV; } });
-window.cafe = { stage, ella, director, audio, voice, set };
+window.cafe = { stage, ella, director, audio, voice, set, input, juggle };
 
 // Ella's Tripo body (shared with the robot-barista demo); the procedural Ella stays if it fails
 const ready = (async () => {
@@ -108,7 +118,7 @@ const ready = (async () => {
 window.cafe.ready = ready;
 
 // ── lesson bar ──
-$('lessons').innerHTML = LESSONS.map((l, i) => `<button class="lesson" data-id="${l.id}"><span>${l.icon}</span><b>${l.name}</b><kbd>${i + 1}</kbd></button>`).join('');
+$('lessons').innerHTML = LESSONS.map((l, i) => `<button class="lesson${l.game ? ' game' : ''}" data-id="${l.id}"><span>${l.icon}</span><b>${l.name}</b><kbd>${i + 1}</kbd></button>`).join('');
 document.querySelectorAll('.lesson').forEach((b) => (b.onclick = () => { start(); director.play(b.dataset.id); }));
 
 // ── toolbar ──
@@ -140,6 +150,43 @@ $('b-hi').onclick = () => { start(); director.greet(); };
 $('sel-quality').value = quality;
 $('sel-quality').onchange = (e) => { localStorage.setItem('cafe.quality', e.target.value); location.reload(); };
 frameLabel();
+
+function ctlAction(a, arg) {
+  if (a === 'juggle') director.startJuggle();
+  else if (a === 'recenter') { input.recenter(); hud.toast(input.calibrated ? '✋ Hands re-centred' : 'No hands tracked'); }
+  else if (a === 'stopjuggle') { director.clear(); director.lesson = null; hud.lesson(null); }
+  else director.action(a, arg);
+}
+
+// ── Xbox controller ──
+let focusIx = 0;
+function padAction(a) {
+  start();
+  const n = LESSONS.length;
+  switch (a) {
+    case 'pad:UP': focusIx = (focusIx + n - 1) % n; hud.focus(focusIx); audio.blip(560); break;
+    case 'pad:DOWN': focusIx = (focusIx + 1) % n; hud.focus(focusIx); audio.blip(620); break;
+    case 'pad:A': hud.focus(focusIx); director.play(LESSONS[focusIx].id); break;
+    case 'pad:LB': case 'pad:RB': {
+      const cur = Math.max(0, LESSONS.findIndex((l) => l.id === director.lesson));
+      focusIx = (cur + (a === 'pad:RB' ? 1 : n - 1)) % n; hud.focus(focusIx); director.play(LESSONS[focusIx].id); break;
+    }
+    case 'pad:B': director.clear(); director.lesson = null; hud.lesson(null); break;
+    case 'pad:X': director.action('shower'); break;
+    case 'pad:Y': if (juggle.active) { director.clear(); director.lesson = null; hud.lesson(null); } else director.startJuggle(); break;
+    case 'pad:MENU': director.greet(); break;
+    case 'pad:VIEW': actions.voice(); break;
+    case 'pad:LEFT': case 'pad:RIGHT': if (juggle.active) { input.recenter(); } break;
+  }
+}
+/** Analog triggers: RT roasts the bean in the Roast lesson, and breathes in during Aroma. */
+let rtWas = 0;
+function padAnalog() {
+  const rt = input.pad ? input.rt || 0 : 0;
+  if (director.lesson === 'roast' && rt > 0.04 && Math.abs(rt - rtWas) > 0.004) { director.idleT = 0; director.setTemp(20 + 220 * rt); director.heroA.show(null, true); }
+  if (director.lesson === 'aroma' && rt > 0.6 && rtWas <= 0.6) director.action('breathe');
+  rtWas = rt;
+}
 
 let started = false;
 function start() {
@@ -174,7 +221,8 @@ addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (k === 'enter' || k === 'escape') { start(); return; }
   audio.start();
-  if (/^[1-5]$/.test(k)) { start(); director.play(LESSONS[+k - 1].id); }
+  if (/^[1-6]$/.test(k)) { start(); director.play(LESSONS[+k - 1].id); }
+  else if (k === 'j') { start(); director.play('juggle'); }
   else if (k === 'w') { start(); director.greet(); }
   else if (k === 'v') actions.voice();
   else if (k === 'z') actions.framing();
@@ -192,7 +240,10 @@ if (P.has('lesson')) { $('intro').classList.add('hidden'); director.play(P.get('
 if (P.has('skip')) director.simulate(parseFloat(P.get('skip')));
 
 stage.onTick = (dt) => {
+  input.update(dt);
+  padAnalog();
   director.update(dt);
+  handViz.update(dt, input, { bowl: juggle.active });
   set.update(director.clock, dt);
   if (hud.subT > 0) { hud.subT -= dt; if (hud.subT <= 0) $('subtitle').classList.add('off'); }
 };
@@ -201,6 +252,7 @@ stage.onTick = (dt) => {
   if (P.has('mono')) stage.monoLoop();
   else {
     const r = await stage.start();
+    input.start();
     $('mode').textContent = r.woven ? '3D' : '2D';
     stage.onModeChange = (on) => { $('mode').textContent = on ? '3D' : '2D'; };
     r.firstWoven?.then?.((w) => console.info('[cafe] firstWoven', JSON.stringify(w)));
