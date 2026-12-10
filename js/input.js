@@ -45,12 +45,14 @@ export class Input {
     this.calibrated = false;
     this.gate = 'unknown'; this.trackedN = 0;
     this.pad = null; this.padPrev = []; this.padSeen = false;
-    this.mouse = { on: false, p: new THREE.Vector3(0.1, 1.42, PLANE_Z), t: 0 };
+    this.mouse = { on: false, down: false, p: new THREE.Vector3(0.1, 1.42, PLANE_Z), t: 0 };
     this.source = null;
     this.lastInputT = 0; this.t = 0;
     this._ray = new THREE.Raycaster(); this._plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -PLANE_Z); this._v = new THREE.Vector3();
     addEventListener('gamepadconnected', (e) => { this.hud?.toast(`🎮 ${e.gamepad.id.split('(')[0].trim() || 'Controller'} connected`); this.status(); });
     addEventListener('gamepaddisconnected', () => { this.hud?.toast('🎮 Controller disconnected'); this.status(); });
+    stage.canvas.addEventListener('pointerdown', () => { this.mouse.down = true; this.mouse.t = this.t; this.mouse.on = true; });
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) stage.canvas.addEventListener(ev, () => { this.mouse.down = false; });
     stage.canvas.addEventListener('pointermove', (e) => {
       const b = stage.canvas.getBoundingClientRect();
       const ndc = new THREE.Vector2(((e.clientX - b.left) / b.width) * 2 - 1, -(((e.clientY - b.top) / b.height) * 2 - 1));
@@ -81,6 +83,9 @@ export class Input {
       TIPS.forEach((n, i) => { const j = s.joint(n); if (j) r.tips[i].set(j[0], j[1], j[2]); });
       r.dist = r.tips[0].distanceTo(r.tips[1]);
       r.palmLen = s.palmLength || 0.09;
+      // hand roll: the knuckle line's slope across the screen (left side down = positive), for pouring
+      const ki = s.joint('index-finger-phalanx-proximal'), kp = s.joint('pinky-finger-phalanx-proximal');
+      if (ki && kp) { const [A, B] = ki[0] < kp[0] ? [ki, kp] : [kp, ki]; r.roll = Math.atan2(B[1] - A[1], Math.max(0.01, B[0] - A[0])); }
     }
     // Joints come in the rig frame. If this runtime reports them relative to the glass rather than
     // in the posed world (a wrist far below the rig's eye height), shift them onto the rig.
@@ -93,6 +98,7 @@ export class Input {
     if (!rs.length) { this.calibrated = false; return; }
     const y = rs.reduce((a, r) => a + r.palm.y, 0) / rs.length, z = rs.reduce((a, r) => a + r.palm.z, 0) / rs.length;
     this.offset.set(0, 1.43 - y, PLANE_Z - z);
+    for (const k of ['L', 'R']) this.hands[k].roll0 = this.raw[k]?.roll || 0;
     this.calibrated = true;
   }
 
@@ -145,6 +151,7 @@ export class Input {
           // the real fingers, carried over to the virtual palm (life-size hand shape)
           r.tips.forEach((t, i) => h.tips[i].copy(t).sub(r.palm));
           h.tipsReal = true;
+          h.roll = r.roll || 0;
           const sc = r.palmLen > 0.03 ? r.palmLen / 0.095 : 1;
           const was = h.pinch;
           h.pinch = h.det.update(true, r.dist, 0.025 * sc, 0.04 * sc);
@@ -202,10 +209,10 @@ export class HandViz {
     // a relaxed, cupped hand for controller / mouse (offsets from the palm, metres)
     this.defaultTips = (s) => [[-0.045 * s, 0.01, 0.01], [-0.022 * s, 0.05, 0.0], [0.0, 0.056, 0.0], [0.02 * s, 0.05, 0.0], [0.038 * s, 0.04, 0.0]].map((a) => new THREE.Vector3(...a));
   }
-  update(dt, input, { bowl = false } = {}) {
+  update(dt, input, { bowl = false, hidden = false } = {}) {
     for (const side of ['L', 'R']) {
       const h = input.hands[side], v = this.g[side];
-      v.vis += ((h.active ? 1 : 0) - v.vis) * (1 - Math.exp(-8 * dt));
+      v.vis += ((h.active && !hidden ? 1 : 0) - v.vis) * (1 - Math.exp(-8 * dt));
       v.grp.visible = v.vis > 0.02;
       if (!v.grp.visible) continue;
       v.grp.position.copy(h.p);

@@ -53,13 +53,22 @@ export class Cup {
     this.milkMat = new THREE.MeshStandardMaterial({ color: 0xc89a6a, roughness: 0.5 });
     this.milk = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 40, 1, false).translate(0, 0.5, 0), this.milkMat);
     this.milk.renderOrder = 1;
+    // foam layer (the barista game: milk poured low and close stays on top as foam)
+    this.foamMat = new THREE.MeshPhysicalMaterial({ color: 0xf7efe2, roughness: 0.8, sheen: 1, sheenColor: new THREE.Color(0xffffff) });
+    this.foam = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 40, 1, false).translate(0, 0.5, 0), this.foamMat);
+    this.foam.renderOrder = 1;
+    // target lines for an order (espresso / milk / foam), glowing rings just outside the glass
+    this.rings = [0xff9a3c, 0xe8c79a, 0xffffff].map((c) => {
+      const m = new THREE.Mesh(new THREE.TorusGeometry(1, 0.025, 6, 48).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(1.6), toneMapped: false, transparent: true, opacity: 0.75, depthWrite: false }));
+      m.visible = false; m.renderOrder = 4; this.group.add(m); return m;
+    });
     // the top: crema / art, a disc with a live texture
     this.S = surfaceCanvas(512);
     this.top = new THREE.Mesh(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), new THREE.MeshPhysicalMaterial({ map: this.S.t, roughness: 0.35, clearcoat: 0.6, clearcoatRoughness: 0.2 }));
     this.top.renderOrder = 2;
-    this.group.add(this.coffee, this.milk, this.top, thick, glass, rim, handle);
+    this.group.add(this.coffee, this.milk, this.foam, this.top, thick, glass, rim, handle);
     this.group.traverse((o) => { if (o.isMesh && o !== glass && o !== rim && o !== handle) o.castShadow = true; });
-    this.fill = 0; this.milkFill = 0; this.crema = 0; this.art = 0; this.artKind = 'heart';
+    this.fill = 0; this.milkFill = 0; this.foamFill = 0; this.cover = 0; this.mix = 0; this.crema = 0; this.art = 0; this.artKind = 'heart';
     this.vis = 0; this.tvis = 0;
     this.pos = new THREE.Vector3();
     this.group.visible = false;
@@ -67,14 +76,24 @@ export class Cup {
     scene.add(this.group);
   }
   show(pos, on = true) { if (pos) this.pos.copy(pos); this.tvis = on ? 1 : 0; }
-  reset() { this.fill = 0; this.milkFill = 0; this.crema = 0; this.art = 0; this.drawTop(true); }
+  reset() { this.fill = 0; this.milkFill = 0; this.foamFill = 0; this.cover = 0; this.mix = 0; this.crema = 0; this.art = 0; this.artKind = 'heart'; this.targets(null); this.drawTop(true); }
+  /** Show target lines at cumulative fill fractions [espresso, +milk, +foam] (null hides them). */
+  targets(list) {
+    this.rings.forEach((m, i) => {
+      const f = list && list[i];
+      m.visible = f != null && f > 0.01 && (i === 0 || f - list[i - 1] > 0.01);
+      if (!m.visible) return;
+      const h = this.base + (this.H - this.base - 0.006) * f, r = this.rAt(h - this.base) + 0.0022;
+      m.position.y = h; m.scale.set(r, 0.06, r);
+    });
+  }
   /** World point at the liquid surface centre (where streams land and steam rises). */
   surface(out = new THREE.Vector3()) { return out.set(0, this.base + this.levelH(), 0).applyMatrix4(this.group.matrixWorld); }
-  levelH() { return (this.H - this.base - 0.006) * clamp(this.fill + this.milkFill, 0, 1); }
+  levelH() { return (this.H - this.base - 0.006) * clamp(this.fill + this.milkFill + this.foamFill, 0, 1); }
   rAt(h) { return lerp(this.rB, this.rT, Math.pow(clamp(h / (this.H - this.base), 0, 1), 0.8)); }
 
   drawTop(force) {
-    const key = `${(this.crema * 20) | 0}|${(this.art * 60) | 0}|${this.artKind}`;
+    const key = `${(this.crema * 20) | 0}|${(this.art * 60) | 0}|${this.artKind}|${(this.cover * 20) | 0}|${(this.mix * 10) | 0}`;
     if (!force && key === this.topKey) return;
     this.topKey = key;
     const { g, n, t } = this.S;
@@ -89,6 +108,15 @@ export class Cup {
       g.fillStyle = r; g.fillRect(0, 0, n, n);
       for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(${R() < 0.6 ? '90,40,12' : '245,200,140'},${0.15 + R() * 0.25})`; g.beginPath(); g.ellipse(R() * n, R() * n, 2 + R() * 10, 1 + R() * 3, R() * 3, 0, 6.3); g.fill(); }
       g.globalAlpha = 1;
+    }
+    // milk poured from high mixes under the crema and lightens it
+    if (this.mix > 0) { g.globalAlpha = clamp(this.mix * 0.75, 0, 0.7); g.fillStyle = '#c89a6a'; g.fillRect(0, 0, n, n); g.globalAlpha = 1; }
+    // a cap of foam (cappuccino): white from the middle out, a brown ring left at the rim
+    if (this.cover > 0) {
+      const rr = (n / 2) * (0.35 + 0.6 * clamp(this.cover, 0, 1));
+      const f = g.createRadialGradient(n / 2, n / 2, rr * 0.6, n / 2, n / 2, rr);
+      f.addColorStop(0, '#f8efe2'); f.addColorStop(1, 'rgba(248,239,226,0)');
+      g.fillStyle = f; g.beginPath(); g.arc(n / 2, n / 2, rr, 0, 6.3); g.fill();
     }
     // latte art: a heart (or rosetta) that grows as milk is poured
     if (this.art > 0) {
@@ -130,6 +158,11 @@ export class Cup {
     this.milk.position.y = b + hc;
     const rm = this.rAt(hc + hm);
     this.milk.scale.set(rm, hm || 0.0001, rm);
+    const hf = (this.H - b - 0.006) * clamp(this.foamFill, 0, 1);
+    this.foam.visible = hf > 0.0005;
+    this.foam.position.y = b + hc + hm;
+    const rf = this.rAt(hc + hm + hf);
+    this.foam.scale.set(rf, hf || 0.0001, rf);
     const top = this.levelH();
     this.top.visible = top > 0.002;
     this.top.position.y = b + top + 0.0004;
@@ -219,7 +252,7 @@ export class Pitcher {
     this.group.position.copy(this.pos);
     this.yaw = damp(this.yaw, this.tyaw, 2.5, dt); this.pitch = damp(this.pitch, this.tpitch, 2.5, dt);
     this.group.rotation.set(this.pitch, this.yaw, this.tilt); // tipped toward you while steaming so the whirlpool shows; spout to −x to pour
-    this.group.scale.setScalar(smooth(clamp(this.vis, 0, 1)));
+    this.group.scale.setScalar((this.size || 1) * smooth(clamp(this.vis, 0, 1)));
     const H = this.H, lv = this.level * H, fh = this.foamH * H;
     const r = (h) => lerp(this.rB, this.rT, clamp(h / H, 0, 1)) - 0.0012;
     this.milk.scale.set(r(lv / 2), Math.max(0.0001, lv), r(lv / 2));

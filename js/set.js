@@ -138,13 +138,17 @@ export function buildSet(stage, quality = 'high') {
   coaster.add(disc, ring, halo);
   scene.add(coaster);
 
-  let cs = 1;
+  let cs = 1, ns = 1;
+  const signCol = sign.material.color.clone();
   return {
     wall, bokeh, coaster, ringMat, key,
     coasterOn: true, // the lessons without a cup or jug fold the coaster away
+    signOn: true, // dimmed while a 3D card sits in front of it (the barista game's order card)
     update(t, dt = 1 / 60) {
       cs += ((this.coasterOn ? 1 : 0) - cs) * (1 - Math.exp(-4 * dt));
       coaster.visible = cs > 0.02;
+      ns += ((this.signOn ? 1 : 0.12) - ns) * (1 - Math.exp(-3 * dt));
+      sign.material.color.copy(signCol).multiplyScalar(ns);
       coaster.scale.setScalar(Math.max(0.001, cs));
       for (const b of bokeh) b.material.opacity = b.userData.base + Math.sin(t * b.userData.sp + b.userData.ph) * 0.08;
       coaster.position.y = SPOT.y + Math.sin(t * 1.2) * 0.002;

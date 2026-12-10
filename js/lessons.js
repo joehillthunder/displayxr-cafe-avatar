@@ -27,6 +27,7 @@ export const LESSONS = [
   { id: 'milk', name: 'Milk foam', icon: '🥛', title: 'Silky microfoam' },
   { id: 'aroma', name: 'Aroma', icon: '♨️', title: "Coffee's perfume" },
   { id: 'juggle', name: 'Juggle', icon: '🤹', title: 'Juggle the beans', game: true },
+  { id: 'barista', name: 'Barista', icon: '🎮', title: 'You are the barista', game: true },
 ];
 
 const BEAN_FACTS = [
@@ -87,6 +88,7 @@ export class Director {
   // ── public ────────────────────────────────────────────────────────────────────────────────
   play(id) {
     if (id === 'juggle') { this.startJuggle(); return; }
+    if (id === 'barista') { this.startBarista(); return; }
     const fn = this['L_' + id];
     if (!fn) return;
     this.clear();
@@ -167,8 +169,23 @@ export class Director {
     this.breatheT = 0; this.showerT = 0;
     if (this.set) this.set.coasterOn = true;
     this.juggle?.stop();
+    this.barista?.stop();
     this.hot = false;
     this.voice?.stop?.();
+  }
+
+  // ── the barista game ───────────────────────────────────────────────────────────────────────
+  startBarista(order) {
+    this.clear();
+    this.lesson = 'barista';
+    this.lessonIx = -1;
+    this.hud?.lesson('barista');
+    this.hud?.controls('barista');
+    this.swarm.set('away', { scale: 0.5 });
+    this.wisps.set(0.15);
+    if (this.set) this.set.coasterOn = false;
+    this.input?.recenter();
+    this.barista.start(order);
   }
 
   // ── bean juggling ──────────────────────────────────────────────────────────────────────────
@@ -258,6 +275,10 @@ export class Director {
       s.tick?.(k, dt);
       this.drive(s, k);
       if (this.stepT >= s.T) this.next();
+    } else if (this.barista?.active) {
+      const quiet = this.input ? this.input.t - this.input.lastInputT : 0;
+      this.idleT = 0;
+      if (quiet > 60 && this.barista.phase !== 'done') { this.barista.stop(); this.lesson = null; this.hud?.lesson(null); this.cup.show(null, false); }
     } else if (this.juggle?.active) {
       // nobody is playing any more: stop after 40 s without input
       const quiet = this.input ? this.input.t - this.input.lastInputT : 0;
@@ -277,6 +298,7 @@ export class Director {
       this.juggle.update(dt);
       if (!s) { const top = this.juggle.top(); this.ella.lookTarget = top ? (this._jl || (this._jl = new THREE.Vector3())).copy(top) : null; }
     }
+    this.barista?.update(dt, !!this.steps[this.i]);
     this.ella.viewer.copy(this.stage.viewer);
     this.ella.update(dt);
     // props and effects
@@ -296,6 +318,7 @@ export class Director {
     const E = this.ella;
     const at = (x) => (typeof x === 'function' ? x() : x);
     E.lookTarget = s.look ? (E._lt || (E._lt = new THREE.Vector3())).copy(at(s.look)) : null;
+    if (this.barista?.active) return; // the player has her hands
     const x = E.x;
     if (s.wave) {
       const w = Math.sin(this.stepT * 7) * 0.035;

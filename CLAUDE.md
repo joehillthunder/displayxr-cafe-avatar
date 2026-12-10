@@ -41,6 +41,7 @@ of a robot-barista kiosk whose left screen shows beans and a steaming espresso.
 | `js/props.js` | Glass `Cup` (crema / latte-art canvas), glass `Pitcher` (foam, whirlpool, bubbles, wand), `Portafilter`, `AromaNotes` |
 | `js/input.js` | Ultraleap hands (`watchHands`) + Gamepad + mouse → two virtual hands at z = +5 cm (`PLANE_Z`), life-size in x/y, re-centred vertically; pinch; `HandViz` |
 | `js/juggle.js` | Bean juggling: 0.9 m/s² gravity, palms bounce beans toward the other hand, up to 5 beans, best in localStorage |
+| `js/barista.js` | "Be the barista": player places the jug's SPOUT (it tips about the spout) and tips it; Ella's near hand holds the handle, kept in reach; pour height decides milk (high) vs foam + art (low); cup at `GAME_CUP`, Ella steps to x 0.14; scores vs `ORDERS` |
 | `js/fx.js` | `Puffs` (instanced steam), `Ribbon`/`Wisps` (golden smoke), `Stream`, `Label` (3D captions) |
 
 A step: `{ say, mood, dur, look, point, present, wave, begin, tick(k, dt), end }`; `look`/`point` may be functions.
@@ -54,3 +55,4 @@ Serve the folder; headless Chrome over CDP (Python + websocket-client) with `?mo
 (that box reported a 69.8 × 39.3 cm canvas).
 
 Hands on the panel (2026-12-09): browser log `[DisplayXR][hands] frame gate: available (rig-scoped joints)` on this display-rig page; juggle mode 59.8 fps woven. Real-hand play not yet tried with a person at the tracker.
+Barista game on the panel (2026-12-09): 59.5 fps woven, no errors. Tested headless with mouse and simulated-hand bots (`cafe.barista.last` holds the last scored drink).
